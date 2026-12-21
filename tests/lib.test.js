@@ -111,3 +111,20 @@ test('compare: threshold overrides are respected', () => {
   const cur = rows('tb_current.csv');
   assert.equal(compare(prev, cur, { absThreshold: 1e9 }).flagged.length, 0);
 });
+
+const { HEADER, runLogLine } = require('../lib/runlog');
+
+test('runlog: plain line, quoting and formula-injection guard', () => {
+  assert.equal(HEADER, 'timestamp,submitter,flagged_count,outcome,duration_seconds');
+  assert.equal(
+    runLogLine({ timestamp: '2026-01-01T00:00:00.000Z', submitter: 'a@b.com', flaggedCount: 4, outcome: 'approved', durationSeconds: 12.3 }),
+    '2026-01-01T00:00:00.000Z,a@b.com,4,approved,12.3'
+  );
+  assert.equal(runLogLine({ timestamp: 't', submitter: 'Smith, Jo "JJ"', flaggedCount: 0, outcome: 'failed validation', durationSeconds: 1 }), 't,"Smith, Jo ""JJ""",0,failed validation,1');
+  assert.match(runLogLine({ timestamp: 't', submitter: '=HYPERLINK("x")', flaggedCount: 0, outcome: 'x', durationSeconds: 1 }), /^t,"'=HYPERLINK/);
+});
+
+test('index re-exports everything the Code nodes use', () => {
+  const lib = require('../lib');
+  for (const k of ['normalizeRows', 'validate', 'compare', 'runLogLine', 'HEADER', 'PCT_THRESHOLD']) assert.ok(k in lib, k);
+});

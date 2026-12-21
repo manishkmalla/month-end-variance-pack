@@ -23,6 +23,7 @@ services:
       # lib/ is mounted as a module so Code nodes use the same tested code: require('variance-lib/compare')
       - ./lib:/usr/local/lib/node_modules/variance-lib:ro
       - ./data:/data
+      - ./workflow:/workflow:ro
     depends_on:
       - mailpit
 

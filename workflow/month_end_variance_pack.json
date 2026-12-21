@@ -1,0 +1,499 @@
+{
+  "id": "variancepack01",
+  "name": "Month-end variance pack",
+  "nodes": [
+    {
+      "id": "webhook",
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        0,
+        300
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "variance-pack",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "webhookId": "variance-pack-webhook"
+    },
+    {
+      "id": "check-upload",
+      "name": "Check Upload",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        300
+      ],
+      "parameters": {
+        "jsCode": "\nconst item = $input.first();\nconst bin = item.binary || {};\nconst errors = [];\nconst fmt = (b) => {\n  const n = (b.fileName || '').toLowerCase();\n  if (n.endsWith('.xlsx')) return 'xlsx';\n  if (n.endsWith('.csv')) return 'csv';\n  return null;\n};\nconst out = { startedAt: Date.now(), submitter: (item.json.body && item.json.body.submitter || '').trim() || 'unknown', prevFmt: null, curFmt: null };\nfor (const [label, key] of [['previous', 'prevFmt'], ['current', 'curFmt']]) {\n  if (!bin[label]) { errors.push(label + ': file not uploaded (expected multipart field \"' + label + '\")'); continue; }\n  out[key] = fmt(bin[label]);\n  if (!out[key]) errors.push(label + ': unsupported file type \"' + bin[label].fileName + '\" (use .csv or .xlsx)');\n}\nout.errors = errors; out.ok = errors.length === 0; out.flaggedCount = 0;\nreturn [{ json: out, binary: bin }];\n"
+      }
+    },
+    {
+      "id": "files-ok-",
+      "name": "Files OK?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        440,
+        300
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "version": 2,
+            "caseSensitive": true,
+            "typeValidation": "strict"
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "c1",
+              "leftValue": "={{ $json.ok }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "previous-is-xlsx-",
+      "name": "Previous is XLSX?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        660,
+        300
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "version": 2,
+            "caseSensitive": true,
+            "typeValidation": "strict"
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "c2",
+              "leftValue": "={{ $('Check Upload').first().json.prevFmt }}",
+              "rightValue": "xlsx",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "extract-previous-xlsx",
+      "name": "Extract Previous XLSX",
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1.1,
+      "position": [
+        880,
+        200
+      ],
+      "parameters": {
+        "operation": "xlsx",
+        "binaryPropertyName": "previous",
+        "options": {}
+      }
+    },
+    {
+      "id": "extract-previous-csv",
+      "name": "Extract Previous CSV",
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1.1,
+      "position": [
+        880,
+        400
+      ],
+      "parameters": {
+        "operation": "csv",
+        "binaryPropertyName": "previous",
+        "options": {}
+      }
+    },
+    {
+      "id": "collect-previous",
+      "name": "Collect Previous",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1100,
+        300
+      ],
+      "parameters": {
+        "jsCode": "\nconst base = $('Check Upload').first();\nconst prior = $('Check Upload').first().json;\nconst rows = $input.all().map((i) => i.json);\nconst out = { ...(base.json), ...({}), previousRows: rows };\nreturn [{ json: out, binary: base.binary }];\n"
+      }
+    },
+    {
+      "id": "current-is-xlsx-",
+      "name": "Current is XLSX?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1320,
+        300
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "version": 2,
+            "caseSensitive": true,
+            "typeValidation": "strict"
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "c2",
+              "leftValue": "={{ $('Check Upload').first().json.curFmt }}",
+              "rightValue": "xlsx",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "extract-current-xlsx",
+      "name": "Extract Current XLSX",
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1.1,
+      "position": [
+        1540,
+        200
+      ],
+      "parameters": {
+        "operation": "xlsx",
+        "binaryPropertyName": "current",
+        "options": {}
+      }
+    },
+    {
+      "id": "extract-current-csv",
+      "name": "Extract Current CSV",
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1.1,
+      "position": [
+        1540,
+        400
+      ],
+      "parameters": {
+        "operation": "csv",
+        "binaryPropertyName": "current",
+        "options": {}
+      }
+    },
+    {
+      "id": "collect-current",
+      "name": "Collect Current",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1760,
+        300
+      ],
+      "parameters": {
+        "jsCode": "\nconst base = $('Check Upload').first();\nconst prior = $('Check Upload').first().json;\nconst rows = $input.all().map((i) => i.json);\nconst out = { ...(base.json), ...($('Collect Previous').first().json), currentRows: rows };\nreturn [{ json: out, binary: base.binary }];\n"
+      }
+    },
+    {
+      "id": "validate-and-compare",
+      "name": "Validate and Compare",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2200,
+        300
+      ],
+      "parameters": {
+        "jsCode": "\nconst { normalizeRows, validate, compare } = require('variance-lib');\nconst j = $input.first().json;\nconst meta = { startedAt: j.startedAt, submitter: j.submitter };\ntry {\n  const check = validate(j.previousRows, j.currentRows);\n  if (!check.ok) return [{ json: { ...meta, ok: false, errors: check.errors, flaggedCount: 0 } }];\n  const prev = normalizeRows(j.previousRows), cur = normalizeRows(j.currentRows);\n  const check2 = validate(prev, cur);\n  if (!check2.ok) return [{ json: { ...meta, ok: false, errors: check2.errors, flaggedCount: 0 } }];\n  const res = compare(prev, cur);\n  return [{ json: { ...meta, ok: true, errors: [], accountCount: res.accounts.length, flaggedCount: res.flagged.length, flagged: res.flagged, accounts: res.accounts, thresholds: res.thresholds } }];\n} catch (e) {\n  return [{ json: { ...meta, ok: false, errors: ['Could not read file contents: ' + e.message], flaggedCount: 0 } }];\n}\n"
+      }
+    },
+    {
+      "id": "valid-",
+      "name": "Valid?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2420,
+        300
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "version": 2,
+            "caseSensitive": true,
+            "typeValidation": "strict"
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "c3",
+              "leftValue": "={{ $json.ok }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "respond-failed-validation",
+      "name": "Respond Failed Validation",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        2640,
+        500
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { status: \"failed validation\", errors: $json.errors } }}",
+        "options": {
+          "responseCode": 422
+        }
+      }
+    },
+    {
+      "id": "log-failed-validation",
+      "name": "Log Failed Validation",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2860,
+        500
+      ],
+      "parameters": {
+        "jsCode": "\nconst fs = require('fs');\nconst { HEADER, runLogLine } = require('variance-lib');\nconst j = $input.first().json;\nconst file = '/data/run_log.csv';\nif (!fs.existsSync(file)) fs.writeFileSync(file, HEADER + '\\n');\nfs.appendFileSync(file, runLogLine({ timestamp: new Date().toISOString(), submitter: j.submitter, flaggedCount: 0, outcome: 'failed validation', durationSeconds: Math.round((Date.now() - j.startedAt)) / 1000 }) + '\\n');\nreturn $input.all();\n"
+      }
+    },
+    {
+      "id": "respond-flagged-temporary-",
+      "name": "Respond Flagged (temporary)",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        2640,
+        160
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { status: \"validated\", accounts: $json.accountCount, flaggedCount: $json.flaggedCount, flagged: $json.flagged.map(f => ({ account_code: f.account_code, account_name: f.account_name, variance: f.variance })) } }}",
+        "options": {
+          "responseCode": 200
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Check Upload",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Upload": {
+      "main": [
+        [
+          {
+            "node": "Files OK?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Previous is XLSX?": {
+      "main": [
+        [
+          {
+            "node": "Extract Previous XLSX",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Extract Previous CSV",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract Previous XLSX": {
+      "main": [
+        [
+          {
+            "node": "Collect Previous",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract Previous CSV": {
+      "main": [
+        [
+          {
+            "node": "Collect Previous",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Current is XLSX?": {
+      "main": [
+        [
+          {
+            "node": "Extract Current XLSX",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Extract Current CSV",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract Current XLSX": {
+      "main": [
+        [
+          {
+            "node": "Collect Current",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract Current CSV": {
+      "main": [
+        [
+          {
+            "node": "Collect Current",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Files OK?": {
+      "main": [
+        [
+          {
+            "node": "Previous is XLSX?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond Failed Validation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Collect Previous": {
+      "main": [
+        [
+          {
+            "node": "Current is XLSX?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Collect Current": {
+      "main": [
+        [
+          {
+            "node": "Validate and Compare",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate and Compare": {
+      "main": [
+        [
+          {
+            "node": "Valid?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Valid?": {
+      "main": [
+        [
+          {
+            "node": "Respond Flagged (temporary)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond Failed Validation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Respond Failed Validation": {
+      "main": [
+        [
+          {
+            "node": "Log Failed Validation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}
