@@ -1,0 +1,5 @@
+.env
+data/run_log.csv
+node_modules/
+n8n_data/
+.n8n/
