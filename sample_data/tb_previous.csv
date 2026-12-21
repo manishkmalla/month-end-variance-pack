@@ -1,0 +1,31 @@
+account_code,account_name,debit,credit
+1000,Cash,397326.95,0.00
+1100,Accounts Receivable,211170.60,0.00
+1200,Inventory,152748.04,0.00
+1300,Prepaid Expenses,32897.75,0.00
+1500,Equipment,263576.98,0.00
+1590,Accumulated Depreciation,0.00,87951.42
+2000,Accounts Payable,0.00,138984.50
+2100,Accrued Liabilities,0.00,47564.93
+2200,Deferred Revenue,0.00,35099.20
+2500,Long-term Debt,0.00,246208.65
+3000,Share Capital,0.00,294658.54
+3100,Retained Earnings,0.00,183703.06
+4000,Product Revenue,0.00,601795.71
+4100,Service Revenue,0.00,236693.56
+4900,Other Income,0.00,12215.86
+5000,Cost of Goods Sold,322197.74,0.00
+6000,Salaries and Wages,208023.36,0.00
+6100,Rent,35610.06,0.00
+6200,Utilities,9703.45,0.00
+6300,Software Subscriptions,39246.37,0.00
+6400,Marketing,65603.41,0.00
+6500,Professional Fees,27821.63,0.00
+6600,Travel and Entertainment,18283.00,0.00
+6700,Insurance,14376.56,0.00
+6800,Office Supplies,6033.02,0.00
+6900,Repairs and Maintenance,11072.15,0.00
+7000,Depreciation Expense,15260.26,0.00
+7100,Interest Expense,10404.14,0.00
+7200,Bank Charges,1845.82,0.00
+8000,Income Tax Expense,41674.14,0.00
