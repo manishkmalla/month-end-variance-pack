@@ -1,0 +1,36 @@
+services:
+  n8n:
+    build: .
+    image: month-end-variance-n8n
+    ports:
+      - "5678:5678"
+    environment:
+      - N8N_HOST=${N8N_HOST:-localhost}
+      - N8N_PORT=5678
+      - N8N_PROTOCOL=http
+      - WEBHOOK_URL=${WEBHOOK_URL:-http://localhost:5678/}
+      - GENERIC_TIMEZONE=UTC
+      - N8N_BLOCK_ENV_ACCESS_IN_NODE=false
+      - NODE_FUNCTION_ALLOW_EXTERNAL=exceljs,variance-lib
+      - NODE_FUNCTION_ALLOW_BUILTIN=fs,path
+      - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY:-}
+      - ANTHROPIC_MODEL=${ANTHROPIC_MODEL:-claude-sonnet-5-5}
+      - REPORT_RECIPIENT=${REPORT_RECIPIENT:-finance-reviewer@example.com}
+      - SMTP_HOST=mailpit
+      - SMTP_PORT=1025
+    volumes:
+      - n8n_data:/home/node/.n8n
+      # lib/ is mounted as a module so Code nodes use the same tested code: require('variance-lib/compare')
+      - ./lib:/usr/local/lib/node_modules/variance-lib:ro
+      - ./data:/data
+    depends_on:
+      - mailpit
+
+  mailpit:
+    image: axllent/mailpit:latest
+    ports:
+      - "8025:8025" # web UI
+      - "1025:1025" # SMTP
+
+volumes:
+  n8n_data:
