@@ -15,7 +15,8 @@ services:
       - NODE_FUNCTION_ALLOW_BUILTIN=fs,path
       - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY:-}
       - ANTHROPIC_MODEL=${ANTHROPIC_MODEL:-claude-sonnet-5-5}
-      - REPORT_RECIPIENT=${REPORT_RECIPIENT:-finance-reviewer@example.com}
+      - REPORT_RECIPIENT=${REPORT_RECIPIENT:-finance-reports@example.com}
+      - REVIEWER_EMAIL=${REVIEWER_EMAIL:-reviewer@example.com}
       - SMTP_HOST=mailpit
       - SMTP_PORT=1025
     volumes:

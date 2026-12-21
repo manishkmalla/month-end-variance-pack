@@ -225,7 +225,7 @@
         300
       ],
       "parameters": {
-        "jsCode": "\nconst { normalizeRows, validate, compare } = require('variance-lib');\nconst j = $input.first().json;\nconst meta = { startedAt: j.startedAt, submitter: j.submitter };\ntry {\n  const check = validate(j.previousRows, j.currentRows);\n  if (!check.ok) return [{ json: { ...meta, ok: false, errors: check.errors, flaggedCount: 0 } }];\n  const prev = normalizeRows(j.previousRows), cur = normalizeRows(j.currentRows);\n  const check2 = validate(prev, cur);\n  if (!check2.ok) return [{ json: { ...meta, ok: false, errors: check2.errors, flaggedCount: 0 } }];\n  const res = compare(prev, cur);\n  return [{ json: { ...meta, ok: true, errors: [], accountCount: res.accounts.length, flaggedCount: res.flagged.length, flagged: res.flagged, accounts: res.accounts, thresholds: res.thresholds } }];\n} catch (e) {\n  return [{ json: { ...meta, ok: false, errors: ['Could not read file contents: ' + e.message], flaggedCount: 0 } }];\n}\n"
+        "jsCode": "\nconst { normalizeRows, validate, compare, totals } = require('variance-lib');\nconst j = $input.first().json;\nconst meta = { startedAt: j.startedAt, submitter: j.submitter };\ntry {\n  const check = validate(j.previousRows, j.currentRows);\n  if (!check.ok) return [{ json: { ...meta, ok: false, errors: check.errors, flaggedCount: 0 } }];\n  const prev = normalizeRows(j.previousRows), cur = normalizeRows(j.currentRows);\n  const check2 = validate(prev, cur);\n  if (!check2.ok) return [{ json: { ...meta, ok: false, errors: check2.errors, flaggedCount: 0 } }];\n  const res = compare(prev, cur);\n  return [{ json: { ...meta, ok: true, errors: [], accountCount: res.accounts.length, flaggedCount: res.flagged.length, flagged: res.flagged, accounts: res.accounts, thresholds: res.thresholds, totals: { previous: totals(prev), current: totals(cur) } } }];\n} catch (e) {\n  return [{ json: { ...meta, ok: false, errors: ['Could not read file contents: ' + e.message], flaggedCount: 0 } }];\n}\n"
       }
     },
     {
@@ -385,8 +385,8 @@
       }
     },
     {
-      "id": "respond-flagged-temporary-",
-      "name": "Respond Flagged (temporary)",
+      "id": "respond-pending",
+      "name": "Respond Pending",
       "type": "n8n-nodes-base.respondToWebhook",
       "typeVersion": 1.5,
       "position": [
@@ -395,10 +395,180 @@
       ],
       "parameters": {
         "respondWith": "json",
-        "responseBody": "={{ { status: \"validated\", accounts: $json.accountCount, flaggedCount: $json.flaggedCount, aiStatus: $json.aiStatus, flagged: $json.flagged.map(f => ({ account_code: f.account_code, variance: f.variance, comment: f.comment, reason: f.reason, ai_status: f.ai_status })) } }}",
+        "responseBody": "={{ { status: \"pending approval\", accounts: $json.accountCount, flaggedCount: $json.flaggedCount, aiStatus: $json.aiStatus, message: \"Review email sent. Nothing further happens until it is approved or rejected.\" } }}",
         "options": {
-          "responseCode": 200
+          "responseCode": 202
         }
+      }
+    },
+    {
+      "id": "build-review-email",
+      "name": "Build Review Email",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3740,
+        160
+      ],
+      "parameters": {
+        "jsCode": "\nconst { reviewEmailHtml, withQuery } = require('variance-lib');\nconst j = $('Apply Comments').first().json;\nconst base = $execution.resumeUrl;\nconst html = reviewEmailHtml({ flagged: j.flagged, submitter: j.submitter, approveUrl: withQuery(base, 'decision', 'approve'), rejectUrl: withQuery(base, 'decision', 'reject') });\nreturn [{ json: { html, subject: 'Variance review needed: ' + j.flaggedCount + ' flagged line(s)' } }];\n"
+      }
+    },
+    {
+      "id": "send-review-email",
+      "name": "Send Review Email",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        3960,
+        160
+      ],
+      "parameters": {
+        "fromEmail": "variance-pack@example.com",
+        "toEmail": "={{ $env.REVIEWER_EMAIL }}",
+        "subject": "={{ $json.subject }}",
+        "emailFormat": "html",
+        "html": "={{ $json.html }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "credentials": {
+        "smtp": {
+          "id": "mailpitsmtp01",
+          "name": "Mailpit SMTP"
+        }
+      }
+    },
+    {
+      "id": "wait-for-decision",
+      "name": "Wait for Decision",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        4180,
+        160
+      ],
+      "parameters": {
+        "resume": "webhook",
+        "httpMethod": "GET",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "webhookId": "variance-pack-decision"
+    },
+    {
+      "id": "respond-decision",
+      "name": "Respond Decision",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        4400,
+        160
+      ],
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "={{ $json.query.decision === \"approve\" ? \"Approved. The report is being sent. You can close this tab.\" : ($json.query.decision === \"reject\" ? \"Rejected. Nothing further will be sent. You can close this tab.\" : \"Unrecognised decision. Nothing was sent.\") }}",
+        "options": {}
+      }
+    },
+    {
+      "id": "approved-",
+      "name": "Approved?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        4620,
+        160
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "version": 2,
+            "caseSensitive": true,
+            "typeValidation": "strict"
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "c5",
+              "leftValue": "={{ $json.query.decision === \"approve\" }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "build-excel",
+      "name": "Build Excel",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4840,
+        60
+      ],
+      "parameters": {
+        "jsCode": "\nconst ExcelJS = require('exceljs');\nconst { summaryRows, FLAGGED_HEADER, flaggedRows } = require('variance-lib');\nconst j = $('Apply Comments').first().json;\nconst wb = new ExcelJS.Workbook();\n\nconst sum = wb.addWorksheet('Summary');\nsum.columns = [{ header: 'Item', width: 44 }, { header: 'Value', width: 28 }];\nsum.getRow(1).font = { bold: true };\nfor (const r of summaryRows({ ...j, generatedAt: new Date().toISOString() })) sum.addRow(r);\nsum.eachRow((row, n) => { if (n > 1 && typeof row.getCell(2).value === 'number') row.getCell(2).numFmt = '#,##0.00'; });\nsum.getCell('B4').numFmt = '0'; sum.getCell('B5').numFmt = '0'; sum.getCell('B10').numFmt = '0%'; sum.getCell('B11').numFmt = '#,##0';\n\nconst fl = wb.addWorksheet('Flagged items');\nfl.columns = [{ width: 34 }, { width: 14 }, { width: 14 }, { width: 14 }, { width: 12 }, { width: 62 }, { width: 16 }, { width: 16 }];\nfl.addRow(FLAGGED_HEADER).font = { bold: true };\nfor (const r of flaggedRows(j.flagged)) fl.addRow(r);\nfor (const c of [2, 3, 4]) fl.getColumn(c).numFmt = '#,##0.00;[Red]-#,##0.00';\nfl.getColumn(5).numFmt = '0.0%';\nfl.views = [{ state: 'frozen', ySplit: 1 }];\n\nconst buf = Buffer.from(await wb.xlsx.writeBuffer());\nconst binary = await this.helpers.prepareBinaryData(buf, 'variance_report.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');\nreturn [{ json: { submitter: j.submitter, flaggedCount: j.flaggedCount }, binary: { report: binary } }];\n"
+      }
+    },
+    {
+      "id": "send-report",
+      "name": "Send Report",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        5060,
+        60
+      ],
+      "parameters": {
+        "fromEmail": "variance-pack@example.com",
+        "toEmail": "={{ $env.REPORT_RECIPIENT }}",
+        "subject": "=Month-end variance report: {{ $json.flaggedCount }} flagged",
+        "emailFormat": "html",
+        "html": "=<p>Approved variance report attached ({{ $json.flaggedCount }} flagged line(s)), requested by {{ $json.submitter }}.</p>",
+        "options": {
+          "appendAttribution": false,
+          "attachments": "report"
+        }
+      },
+      "credentials": {
+        "smtp": {
+          "id": "mailpitsmtp01",
+          "name": "Mailpit SMTP"
+        }
+      }
+    },
+    {
+      "id": "log-approved",
+      "name": "Log Approved",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        5280,
+        60
+      ],
+      "parameters": {
+        "jsCode": "\nconst fs = require('fs');\nconst { HEADER, runLogLine } = require('variance-lib');\nconst j = $('Apply Comments').first().json;\nconst file = '/data/run_log.csv';\nif (!fs.existsSync(file)) fs.writeFileSync(file, HEADER + '\\n');\nfs.appendFileSync(file, runLogLine({ timestamp: new Date().toISOString(), submitter: j.submitter, flaggedCount: j.flaggedCount, outcome: 'approved', durationSeconds: Math.round(Date.now() - j.startedAt) / 1000 }) + '\\n');\nreturn [{ json: { logged: 'approved' } }];\n"
+      }
+    },
+    {
+      "id": "log-rejected",
+      "name": "Log Rejected",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4840,
+        280
+      ],
+      "parameters": {
+        "jsCode": "\nconst fs = require('fs');\nconst { HEADER, runLogLine } = require('variance-lib');\nconst j = $('Apply Comments').first().json;\nconst file = '/data/run_log.csv';\nif (!fs.existsSync(file)) fs.writeFileSync(file, HEADER + '\\n');\nfs.appendFileSync(file, runLogLine({ timestamp: new Date().toISOString(), submitter: j.submitter, flaggedCount: j.flaggedCount, outcome: 'rejected', durationSeconds: Math.round(Date.now() - j.startedAt) / 1000 }) + '\\n');\nreturn [{ json: { logged: 'rejected' } }];\n"
       }
     }
   ],
@@ -629,7 +799,102 @@
       "main": [
         [
           {
-            "node": "Respond Flagged (temporary)",
+            "node": "Respond Pending",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Respond Pending": {
+      "main": [
+        [
+          {
+            "node": "Build Review Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Review Email": {
+      "main": [
+        [
+          {
+            "node": "Send Review Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Review Email": {
+      "main": [
+        [
+          {
+            "node": "Wait for Decision",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait for Decision": {
+      "main": [
+        [
+          {
+            "node": "Respond Decision",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Respond Decision": {
+      "main": [
+        [
+          {
+            "node": "Approved?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Approved?": {
+      "main": [
+        [
+          {
+            "node": "Build Excel",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Log Rejected",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Excel": {
+      "main": [
+        [
+          {
+            "node": "Send Report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Report": {
+      "main": [
+        [
+          {
+            "node": "Log Approved",
             "type": "main",
             "index": 0
           }

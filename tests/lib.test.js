@@ -170,3 +170,36 @@ test('ai: invalid JSON, missing line, API error or no response all fall back', (
     assert.ok(out.every((l) => l.ai_status === 'AI unavailable' && l.reason === 'To be confirmed' && /on last month$/.test(l.comment)));
   }
 });
+
+const report = require('../lib/report');
+
+test('report: totals sums debits and credits', () => {
+  const t = report.totals(rows('tb_current.csv'));
+  assert.equal(t.debit, t.credit);
+});
+
+test('report: review email escapes AI text and carries both links', () => {
+  const f = [{ account_code: '1', account_name: 'A<b>', variance: -5000, variance_pct: -0.1, comment: '<script>x</script>', ai_status: 'AI unavailable' }];
+  const html = report.reviewEmailHtml({ flagged: f, submitter: 'a&b', approveUrl: 'http://x/?decision=approve', rejectUrl: 'http://x/?decision=reject' });
+  assert.ok(!html.includes('<script>'));
+  assert.match(html, /&lt;script&gt;/);
+  assert.match(html, /decision=approve/);
+  assert.match(html, /decision=reject/);
+  assert.match(html, /AI unavailable/);
+  assert.match(html, /-\$5,000\.00/);
+});
+
+test('report: sheet rows have expected shape', () => {
+  const f = ai.applyComments(flaggedSample(), undefined);
+  const fr = report.flaggedRows(f);
+  assert.equal(fr.length, 4);
+  assert.equal(fr[0].length, report.FLAGGED_HEADER.length);
+  const s = report.summaryRows({ submitter: 's', generatedAt: 't', accountCount: 30, flaggedCount: 4, thresholds: { pct: 0.1, abs: 5000 }, totals: { previous: { debit: 1, credit: 1 }, current: { debit: 2, credit: 2 } }, aiStatus: 'AI unavailable' });
+  assert.deepEqual(s.find((r) => r[0] === 'Accounts flagged'), ['Accounts flagged', 4]);
+  assert.equal(s.find((r) => r[0] === 'Comment source')[1], 'Template (AI unavailable)');
+});
+
+test('report: withQuery handles URLs with and without an existing query string', () => {
+  assert.equal(report.withQuery('http://h/p', 'decision', 'approve'), 'http://h/p?decision=approve');
+  assert.equal(report.withQuery('http://h/p?signature=abc', 'decision', 'reject'), 'http://h/p?signature=abc&decision=reject');
+});
