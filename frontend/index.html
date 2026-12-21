@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Month-end variance pack</title>
+<style>
+  body { font: 16px/1.5 system-ui, sans-serif; max-width: 34rem; margin: 2rem auto; padding: 0 1rem; color: #1a1a1a; }
+  h1 { font-size: 1.4rem; }
+  label { display: block; margin-top: 1rem; font-weight: 600; }
+  input { display: block; width: 100%; margin-top: .25rem; box-sizing: border-box; }
+  input[type=text] { padding: .5rem; font: inherit; }
+  small { color: #555; font-weight: 400; }
+  button { margin-top: 1.5rem; padding: .6rem 1.2rem; font: inherit; cursor: pointer; }
+  button:disabled { cursor: wait; opacity: .6; }
+  #result { margin-top: 1.5rem; padding: .75rem 1rem; border-left: 4px solid; display: none; }
+  #result.ok { border-color: #1a7f37; background: #eefaf0; }
+  #result.err { border-color: #b3261e; background: #fdf0ef; }
+  #result ul { margin: .5rem 0 0; padding-left: 1.2rem; }
+</style>
+</head>
+<body>
+<h1>Month-end variance pack</h1>
+<p>Upload last month's and this month's trial balance (CSV or XLSX, columns <code>account_code, account_name, debit, credit</code>). A reviewer is emailed to approve before the report is sent.</p>
+
+<form id="form">
+  <label for="submitter">Your name or email</label>
+  <input type="text" id="submitter" name="submitter" required autocomplete="email">
+
+  <label for="previous">Previous month <small>(.csv or .xlsx)</small></label>
+  <input type="file" id="previous" name="previous" accept=".csv,.xlsx" required>
+
+  <label for="current">Current month <small>(.csv or .xlsx)</small></label>
+  <input type="file" id="current" name="current" accept=".csv,.xlsx" required>
+
+  <button type="submit" id="submit">Submit</button>
+</form>
+
+<div id="result" role="status" aria-live="polite"></div>
+
+<script>
+  // Change this if n8n runs elsewhere. Use the production URL (workflow must be published).
+  const WEBHOOK_URL = 'http://localhost:5678/webhook/variance-pack';
+
+  const form = document.getElementById('form');
+  const button = document.getElementById('submit');
+  const result = document.getElementById('result');
+
+  function show(kind, title, lines) {
+    result.className = kind;
+    result.style.display = 'block';
+    result.replaceChildren();
+    const p = document.createElement('strong');
+    p.textContent = title;
+    result.append(p);
+    if (lines && lines.length) {
+      const ul = document.createElement('ul');
+      for (const l of lines) { const li = document.createElement('li'); li.textContent = l; ul.append(li); }
+      result.append(ul);
+    }
+  }
+
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    button.disabled = true;
+    result.style.display = 'none';
+    try {
+      const res = await fetch(WEBHOOK_URL, { method: 'POST', body: new FormData(form) });
+      let body = null;
+      try { body = await res.json(); } catch { /* not JSON */ }
+      if (res.status === 202) {
+        show('ok', 'Submitted. Waiting for reviewer approval.', [
+          `${body?.flaggedCount ?? '?'} line(s) flagged out of ${body?.accounts ?? '?'} accounts.`,
+          'The report is emailed only after the reviewer approves.',
+        ]);
+      } else if (res.status === 422) {
+        show('err', 'The files did not pass validation.', body?.errors ?? ['Unknown validation error.']);
+      } else {
+        show('err', `Unexpected response (HTTP ${res.status}).`, body?.message ? [body.message] : []);
+      }
+    } catch (err) {
+      show('err', 'Could not reach the workflow.', ['Is n8n running at ' + WEBHOOK_URL + ' and is the workflow published?']);
+    } finally {
+      button.disabled = false;
+    }
+  });
+</script>
+</body>
+</html>

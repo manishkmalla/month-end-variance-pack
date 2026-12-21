@@ -15,7 +15,9 @@
         "httpMethod": "POST",
         "path": "variance-pack",
         "responseMode": "responseNode",
-        "options": {}
+        "options": {
+          "allowedOrigins": "*"
+        }
       },
       "webhookId": "variance-pack-webhook"
     },
