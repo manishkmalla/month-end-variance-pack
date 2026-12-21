@@ -128,3 +128,45 @@ test('index re-exports everything the Code nodes use', () => {
   const lib = require('../lib');
   for (const k of ['normalizeRows', 'validate', 'compare', 'runLogLine', 'HEADER', 'PCT_THRESHOLD']) assert.ok(k in lib, k);
 });
+
+const ai = require('../lib/ai');
+const flaggedSample = () => compare(rows('tb_previous.csv'), rows('tb_current.csv')).flagged;
+const apiReply = (text) => ({ content: [{ type: 'text', text }] });
+
+test('ai: template comment states direction, dollars and percent only', () => {
+  const f = flaggedSample();
+  const sw = f.find((l) => l.account_code === '6300');
+  assert.match(ai.templateComment(sw), /^Software Subscriptions is up \$12,166 \(31%\) on last month$/);
+  const ar = f.find((l) => l.account_code === '1100');
+  assert.match(ai.templateComment(ar), /^Accounts Receivable is down \$63,351 \(30%\) on last month$/);
+});
+
+test('ai: prompt forbids inventing causes and request carries the numbers', () => {
+  assert.match(ai.SYSTEM_PROMPT, /Do NOT invent or suggest causes, reasons, suppliers/);
+  const req = ai.buildRequest(flaggedSample(), 'm');
+  assert.equal(req.model, 'm');
+  assert.match(req.messages[0].content, /"account_code":"6300"/);
+});
+
+test('ai: valid reply is used; reason is forced to "To be confirmed"', () => {
+  const f = flaggedSample();
+  const reply = apiReply(JSON.stringify(f.map((l) => ({ account_code: l.account_code, comment: `c ${l.account_code}`, reason: 'Supplier price rise' }))));
+  const out = ai.applyComments(f, reply);
+  assert.ok(out.every((l) => l.ai_status === 'AI' && l.reason === 'To be confirmed' && l.comment === `c ${l.account_code}`));
+});
+
+test('ai: code-fenced JSON is accepted', () => {
+  const f = flaggedSample();
+  const body = '```json\n' + JSON.stringify(f.map((l) => ({ account_code: l.account_code, comment: 'x' }))) + '\n```';
+  assert.equal(ai.applyComments(f, apiReply(body))[0].ai_status, 'AI');
+});
+
+test('ai: invalid JSON, missing line, API error or no response all fall back', () => {
+  const f = flaggedSample();
+  const partial = apiReply(JSON.stringify([{ account_code: f[0].account_code, comment: 'only one' }]));
+  for (const bad of [apiReply('not json'), partial, apiReply('{"a":1}'), { error: { type: 'authentication_error' } }, undefined, null]) {
+    const out = ai.applyComments(f, bad);
+    assert.equal(out.length, f.length);
+    assert.ok(out.every((l) => l.ai_status === 'AI unavailable' && l.reason === 'To be confirmed' && /on last month$/.test(l.comment)));
+  }
+});

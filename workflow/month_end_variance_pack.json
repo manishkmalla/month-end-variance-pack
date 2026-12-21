@@ -292,17 +292,110 @@
       }
     },
     {
-      "id": "respond-flagged-temporary-",
-      "name": "Respond Flagged (temporary)",
-      "type": "n8n-nodes-base.respondToWebhook",
-      "typeVersion": 1.5,
+      "id": "build-ai-request",
+      "name": "Build AI Request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
       "position": [
         2640,
         160
       ],
       "parameters": {
+        "jsCode": "\nconst { buildRequest } = require('variance-lib');\nconst j = $input.first().json;\nconst key = $env.ANTHROPIC_API_KEY || '';\nconst model = $env.ANTHROPIC_MODEL || 'claude-sonnet-5-5';\nreturn [{ json: { callAi: key.trim() !== '' && j.flaggedCount > 0, requestBody: buildRequest(j.flagged, model) } }];\n"
+      }
+    },
+    {
+      "id": "call-ai-",
+      "name": "Call AI?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2860,
+        160
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "version": 2,
+            "caseSensitive": true,
+            "typeValidation": "strict"
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "c4",
+              "leftValue": "={{ $json.callAi }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "call-anthropic",
+      "name": "Call Anthropic",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3080,
+        60
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.anthropic.com/v1/messages",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-api-key",
+              "value": "={{ $env.ANTHROPIC_API_KEY }}"
+            },
+            {
+              "name": "anthropic-version",
+              "value": "2023-06-01"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.requestBody) }}",
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "apply-comments",
+      "name": "Apply Comments",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3300,
+        160
+      ],
+      "parameters": {
+        "jsCode": "\nconst { applyComments } = require('variance-lib');\nconst base = $('Validate and Compare').first().json;\n// From the true branch: Anthropic response (or an error object). From the false branch: no response.\nconst fromApi = $input.first().json;\nconst lines = applyComments(base.flagged, fromApi.content ? fromApi : undefined);\nreturn [{ json: { ...base, flagged: lines, aiStatus: lines.length && lines.every((l) => l.ai_status === 'AI') ? 'AI' : 'AI unavailable' } }];\n"
+      }
+    },
+    {
+      "id": "respond-flagged-temporary-",
+      "name": "Respond Flagged (temporary)",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        3520,
+        160
+      ],
+      "parameters": {
         "respondWith": "json",
-        "responseBody": "={{ { status: \"validated\", accounts: $json.accountCount, flaggedCount: $json.flaggedCount, flagged: $json.flagged.map(f => ({ account_code: f.account_code, account_name: f.account_name, variance: f.variance })) } }}",
+        "responseBody": "={{ { status: \"validated\", accounts: $json.accountCount, flaggedCount: $json.flaggedCount, aiStatus: $json.aiStatus, flagged: $json.flagged.map(f => ({ account_code: f.account_code, variance: f.variance, comment: f.comment, reason: f.reason, ai_status: f.ai_status })) } }}",
         "options": {
           "responseCode": 200
         }
@@ -467,7 +560,7 @@
       "main": [
         [
           {
-            "node": "Respond Flagged (temporary)",
+            "node": "Build AI Request",
             "type": "main",
             "index": 0
           }
@@ -486,6 +579,57 @@
         [
           {
             "node": "Log Failed Validation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build AI Request": {
+      "main": [
+        [
+          {
+            "node": "Call AI?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Call AI?": {
+      "main": [
+        [
+          {
+            "node": "Call Anthropic",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Apply Comments",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Call Anthropic": {
+      "main": [
+        [
+          {
+            "node": "Apply Comments",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Apply Comments": {
+      "main": [
+        [
+          {
+            "node": "Respond Flagged (temporary)",
             "type": "main",
             "index": 0
           }
